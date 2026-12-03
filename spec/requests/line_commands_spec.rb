@@ -76,4 +76,76 @@ RSpec.describe "LINE Webhook: コマンド", type: :request do
       expect(client).to have_received(:reply_message_with_http_info).once
     end
   end
+
+  # 11.2
+  describe "今日" do
+    let(:bench) { create(:exercise, :preset, name: "ベンチプレス") }
+    let(:pull_up) { create(:exercise, :preset, name: "懸垂", bodyweight: true) }
+    let(:date_label) { Date.current.strftime("%-m/%-d") }
+
+    def add_sets(workout, exercise, *sets)
+      workout.append_sets!(exercise: exercise, sets: sets.map { |weight_kg, reps| { weight_kg: weight_kg, reps: reps } })
+    end
+
+    it "記録あり: 当日の記録を種目ごとに「重量×回数×セット数」で返信する" do
+      workout = create(:workout, user: user, performed_on: Date.current)
+      add_sets(workout, bench, [ 60, 5 ], [ 60, 5 ], [ 65, 3 ])
+      add_sets(workout, pull_up, [ nil, 10 ])
+
+      post_event(text_event("今日"))
+
+      expect(response).to have_http_status(:ok)
+      expect(replied_text).to eq <<~TEXT.chomp
+        #{date_label} の記録
+        ベンチプレス 60kg×5回×2セット / 65kg×3回×1セット（計3セット）
+        懸垂 自重×10回×1セット（計1セット）
+        本日合計 4セット
+      TEXT
+    end
+
+    it "記録なし: まだ記録がないことを返信し、当日の workout を作らない" do
+      post_event(text_event("今日"))
+
+      expect(response).to have_http_status(:ok)
+      expect(replied_text).to include("#{date_label} の記録はまだありません")
+      expect(Workout.count).to eq 0
+    end
+
+    it "セットが 1 つも無い workout（Web で全セットを削除した日）は記録なしとして扱う" do
+      create(:workout, user: user, performed_on: Date.current)
+
+      post_event(text_event("今日"))
+
+      expect(replied_text).to include("#{date_label} の記録はまだありません")
+    end
+
+    it "他のユーザーの記録と、前日の記録は含めない" do
+      add_sets(create(:workout, user: create(:user), performed_on: Date.current), bench, [ 100, 1 ])
+      add_sets(create(:workout, user: user, performed_on: Date.yesterday), bench, [ 90, 2 ])
+      add_sets(create(:workout, user: user, performed_on: Date.current), bench, [ 60, 5 ])
+
+      post_event(text_event("今日"))
+
+      expect(replied_text).to include("60kg×5回×1セット").and include("本日合計 1セット")
+      expect(replied_text).not_to include("100kg")
+      expect(replied_text).not_to include("90kg")
+    end
+
+    # 「当日」は JST の日付（SPEC 4.2.2 の記録日と同じ基準）。UTC ではまだ前日の時刻で確かめる
+    it "日付の境界: JST 0 時過ぎは新しい日として扱う" do
+      add_sets(create(:workout, user: user, performed_on: Date.new(2026, 11, 24)), bench, [ 90, 2 ])
+      add_sets(create(:workout, user: user, performed_on: Date.new(2026, 11, 25)), bench, [ 60, 5 ])
+
+      travel_to(Time.zone.local(2026, 11, 25, 0, 5)) { post_event(text_event("今日")) }
+
+      expect(replied_text).to include("11/25 の記録").and include("60kg×5回×1セット")
+      expect(replied_text).not_to include("90kg")
+    end
+
+    it "前後の空白は無視して一致させる" do
+      post_event(text_event("　今日 "))
+
+      expect(replied_text).to include("の記録はまだありません")
+    end
+  end
 end

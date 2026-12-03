@@ -774,10 +774,23 @@
       - (2) `LineCommand` は DB に依存しない判定で、コマンドが増えて複雑になったら置き場所を見直す → **正当・今回は対応なし**。レビューも現状は規約の範囲内としている。11.2 / 11.3 で分岐が増えた時点で判断する
       - (3) `LineCommand.match` の model spec が無い → **正当・今回は対応なし**。一致規則（全体一致・空白・NFKC）は request spec の 3 件で固定済み。コマンドが 1 つの現状で同じ内容を二重に書くことになるため、コマンドが増える 11.2 で `spec/models/line_command_spec.rb` を追加する
       - CI の `scan_ruby` 失敗はこの PR の差分と無関係（`bin/brakeman` の `--ensure-latest` が Brakeman 8.1.0 → 8.1.1 の公開を検知して exit 5。警告は 0）。別 PR で Brakeman を更新する
-- [ ] 11.2 `今日` コマンドの実装
+- [x] 11.2 `今日` コマンドの実装
   - 実施内容: 当日の記録サマリを返信する（記録なしの場合の文言を含む）
   - テスト種別: request spec
   - 完了条件: 記録あり/なし両方の spec が通る
+  - 実施結果（2026-11-25・ブランチ `feat/f04-today-command`）:
+    - **返信の形式（仕様書は「当日の記録サマリ」とだけ定めており、実装詳細として決定）**: 保存時のエコーバック（9.4）と同じ「重量×回数×セット数」の列挙にした。`今日` は保存できたかの確認に使う（仕様書 4.2.4）ので、入力と見比べられる形を保つ
+      - 記録あり: `11/25 の記録` / `ベンチプレス 60kg×5回×2セット / 65kg×3回×1セット（計3セット）` / `本日合計 4セット`
+      - 記録なし: `11/25 の記録はまだありません。` ＋「ヘルプ」の案内。当日の workout は作らない。セットが 1 つも無い workout（Web で全セットを削除した日）も記録なしとして扱う
+    - `Workout#exercise_summaries`（新規）: DB は 1 セット 1 行なので、種目ごとに**重量と回数が同じで連続するセット**をまとめてセット数を数える。種目は当日最初に記録した順（セットの id 順）、セットは `set_number` 順。値は `Workout::ExerciseSummary` / `Workout::SetGroup`。クエリはセットと種目の 2 回（`includes`）
+      - 不採用: 重量ごとに回数を合計する方式（60kg を 5・5・3 回 → 13 回となり内訳が消え、入力と照合できない）。連続していない同じ組をまとめる方式（60 → 65 → 60 の順序が失われる）。SQL の GROUP BY（「連続」は順序に依存し、1 日分は数十行なので Ruby で足りる）
+    - `LineCommand::COMMANDS` に `今日` → `:today` を追加。`LineWebhooksController#today_reply` が `user.workouts.find_by(performed_on: Date.current)` で当日分を取り（user 起点・JST の日付）、`LineMessages.today_summary` が文を組み立てる
+    - `LineMessages.format_groups` を切り出し、`recorded` と `today_summary` で共用（`recorded` の出力は変えていない。既存 spec で確認）
+    - 11.1 のレビュー指摘 (3) に対応: `spec/models/line_command_spec.rb` を追加し、一致規則（全体一致・空白・NFKC）を単体で固定
+    - 11.1 のレビュー指摘 (2)（`LineCommand` の置き場所）: コマンド 2 つで分岐は 1 行ずつのため、現状のまま。11.3 で再度判断する
+    - TDD: request spec +6・`workout_spec` +6・`line_messages_spec` +2・`line_command_spec` +4 → RED（15 件: `今日` が「記録として読み取れませんでした。」になる・まとめた結果が空・返信文が空・`:today` が nil）→ GREEN。実装前から成功する 3 件（セットが無ければ空配列／`ヘルプ` の一致規則 2 件）は境界の固定。REFACTOR: `format_groups` の共用のみ
+    - 品質・セキュリティ: RSpec 全件 514 examples 0 failures・RuboCop 指摘なし・Brakeman 警告 0（Webhook 処理の変更のため実行）。依存の追加なし・スキーマ変更なし
+    - 実物の LINE での確認は未実施（LINE API はモック）。12.1 で確かめる
 - [ ] 11.3 `履歴` コマンドの実装
   - 実施内容: 直近 7 日の記録サマリとダッシュボード URL を返信する
   - テスト種別: request spec

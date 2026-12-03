@@ -69,6 +69,25 @@ class Workout < ApplicationRecord
     end
   end
 
+  # 表示用のセットのまとまり（LINE の記録サマリ・SPEC 4.2.1）。DB は 1 セット 1 行なので、
+  # 「60kg×5回×2セット」の形に戻すために使う。sets はまとめたセット数
+  SetGroup = Data.define(:weight_kg, :reps, :sets)
+  ExerciseSummary = Data.define(:exercise_name, :groups) do
+    def set_count = groups.sum(&:sets)
+  end
+
+  # 種目ごとに、重量と回数が同じで連続するセットをまとめる（例: 60/5, 60/5, 65/3 → 60kg×5回×2 と 65kg×3回×1）。
+  # 回数を合算したり、離れた同じ組をまとめたりはしない（行った順と内訳を保ち、入力と照合できるようにする）。
+  # 種目はその日に最初に記録した順（セットの id 順）、セットは set_number 順。セットが無ければ空配列
+  def exercise_summaries
+    workout_sets.includes(:exercise).order(:id).group_by(&:exercise).map do |exercise, sets|
+      groups = sets.sort_by(&:set_number)
+                   .chunk_while { |a, b| [ a.weight_kg, a.reps ] == [ b.weight_kg, b.reps ] }
+                   .map { |chunk| SetGroup.new(weight_kg: chunk.first.weight_kg, reps: chunk.first.reps, sets: chunk.size) }
+      ExerciseSummary.new(exercise_name: exercise.name, groups: groups)
+    end
+  end
+
   private
 
   # 呼び出し側で with_lock を取っていること（採番の直列化）

@@ -23,12 +23,25 @@ module LineMessages
     input_guide
   end
 
+  # 「今日」コマンドの応答（SPEC 4.2.1・11.2）。summaries は Workout#exercise_summaries。
+  # 形はエコーバック（recorded）に揃え、保存できたかを入力と見比べて確かめられるようにする（SPEC 4.2.4）
+  def today_summary(date, summaries)
+    label = date.strftime("%-m/%-d")
+    return "#{label} の記録はまだありません。\n「ヘルプ」で記録の書き方を表示します。" if summaries.empty?
+
+    lines = summaries.map { |s| "#{s.exercise_name} #{format_groups(s.groups)}（計#{s.set_count}セット）" }
+    <<~TEXT.chomp
+      #{label} の記録
+      #{lines.join("\n")}
+      本日合計 #{summaries.sum(&:set_count)}セット
+    TEXT
+  end
+
   # 保存内容のエコーバック（SPEC 4.2.3）。グループごとに「重量×回数×セット数」を個別に列挙し、
   # 合算や省略で打ち間違い（例: `懸垂/10 /3` のスペース）が見えなくならないようにする（9.1・2026-09-16 決定）
   def recorded(saved)
     lines = saved.entries.map do |entry|
-      groups = entry.groups.map { |g| "#{format_weight(g.weight_kg)}×#{g.reps}回×#{g.sets}セット" }.join(" / ")
-      "#{entry.exercise_name} #{groups}（本日 計#{entry.daily_set_count}セット）"
+      "#{entry.exercise_name} #{format_groups(entry.groups)}（本日 計#{entry.daily_set_count}セット）"
     end
     <<~TEXT.chomp
       #{saved.performed_on.strftime('%-m/%-d')} の記録を保存しました
@@ -160,6 +173,11 @@ module LineMessages
     return text if clusters.size <= max
 
     clusters.first(max - 1).join + "…"
+  end
+
+  # グループ（weight_kg / reps / sets を持つもの）の列 →「60kg×5回×2セット / 65kg×3回×1セット」
+  def format_groups(groups)
+    groups.map { |g| "#{format_weight(g.weight_kg)}×#{g.reps}回×#{g.sets}セット" }.join(" / ")
   end
 
   # 自重（nil）は「自重」、それ以外は末尾の .0 を落として kg を付ける（60 → 60kg、62.5 → 62.5kg）
