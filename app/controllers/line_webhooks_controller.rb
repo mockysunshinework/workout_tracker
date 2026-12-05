@@ -76,8 +76,18 @@ class LineWebhooksController < ApplicationController
   def message_reply(user, text)
     case LineCommand.match(text)
     when :help then [ LineMessages.help, [] ]
+    when :today then [ today_reply(user), [] ]
     else reply_for(RecordMessageHandler.call(user: user, text: text, performed_on: Date.current))
     end
+  end
+
+  # 「今日」コマンド（11.2）。当日は記録日と同じ JST の日付。user 起点で取得し、無ければ作らない
+  def today_reply(user)
+    today = Date.current
+    workout = user.workouts.find_by(performed_on: today)
+    summaries = workout ? workout.exercise_summaries : []
+
+    LineMessages.today_summary(today, summaries)
   end
 
   # SPEC 4.2.1 postback（Quick Reply のボタン選択）: 保留中の入力の確定・新規登録・キャンセルと、

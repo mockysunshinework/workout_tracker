@@ -270,4 +270,63 @@ RSpec.describe Workout, type: :model do
       expect(third.reload.set_number).to eq 3
     end
   end
+
+  # 11.2 / 11.3 LINE の記録サマリ（SPEC 4.2.1）。DB は 1 セット 1 行なので、表示用に種目ごとにまとめる
+  describe "#exercise_summaries（種目ごとのセットのまとまり）" do
+    let(:workout) { create(:workout) }
+    let(:bench) { create(:exercise, :preset, name: "ベンチプレス") }
+    let(:pull_up) { create(:exercise, :preset, name: "懸垂", bodyweight: true) }
+
+    def add_sets(exercise, *sets)
+      workout.append_sets!(exercise: exercise, sets: sets.map { |weight_kg, reps| { weight_kg: weight_kg, reps: reps } })
+    end
+
+    def groups_of(summary)
+      summary.groups.map { |g| [ g.weight_kg, g.reps, g.sets ] }
+    end
+
+    it "重量と回数が同じで連続するセットを 1 つにまとめ、セット数を数える" do
+      add_sets(bench, [ 60, 5 ], [ 60, 5 ], [ 60, 3 ], [ 65, 3 ])
+
+      summary = workout.exercise_summaries.sole
+
+      expect(summary.exercise_name).to eq "ベンチプレス"
+      expect(groups_of(summary)).to eq [ [ 60, 5, 2 ], [ 60, 3, 1 ], [ 65, 3, 1 ] ]
+      expect(summary.set_count).to eq 4
+    end
+
+    it "同じ重量・回数でも連続していなければまとめない（行った順を保つ）" do
+      add_sets(bench, [ 60, 5 ], [ 65, 5 ], [ 60, 5 ])
+
+      expect(groups_of(workout.exercise_summaries.sole)).to eq [ [ 60, 5, 1 ], [ 65, 5, 1 ], [ 60, 5, 1 ] ]
+    end
+
+    it "自重（重量なし）のセットも同じ規則でまとめる" do
+      add_sets(pull_up, [ nil, 10 ], [ nil, 10 ], [ 5, 8 ])
+
+      expect(groups_of(workout.exercise_summaries.sole)).to eq [ [ nil, 10, 2 ], [ 5, 8, 1 ] ]
+    end
+
+    it "種目はその日に最初に記録した順に並べ、後から同じ種目を足しても種目ごとにまとめる" do
+      add_sets(pull_up, [ nil, 10 ])
+      add_sets(bench, [ 60, 5 ])
+      add_sets(pull_up, [ nil, 10 ])
+
+      summaries = workout.exercise_summaries
+
+      expect(summaries.map(&:exercise_name)).to eq %w[懸垂 ベンチプレス]
+      expect(groups_of(summaries.first)).to eq [ [ nil, 10, 2 ] ]
+    end
+
+    it "セットが無ければ空配列を返す" do
+      expect(workout.exercise_summaries).to eq []
+    end
+
+    it "他の workout のセットを含めない" do
+      add_sets(bench, [ 60, 5 ])
+      create(:workout_set, exercise: bench, weight_kg: 100, reps: 1)
+
+      expect(groups_of(workout.exercise_summaries.sole)).to eq [ [ 60, 5, 1 ] ]
+    end
+  end
 end

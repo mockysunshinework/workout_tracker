@@ -177,6 +177,31 @@ RSpec.describe LineMessages do
     end
   end
 
+  # 11.2 「今日」コマンドの応答（SPEC 4.2.1）。形はエコーバック（.recorded）に揃える
+  describe ".today_summary" do
+    def summary(name, *groups)
+      groups = groups.map { |weight_kg, reps, sets| Workout::SetGroup.new(weight_kg: weight_kg && BigDecimal(weight_kg.to_s), reps: reps, sets: sets) }
+      Workout::ExerciseSummary.new(exercise_name: name, groups: groups)
+    end
+
+    it "日付・種目ごとのグループ列挙と種目のセット数・当日合計を含む" do
+      text = described_class.today_summary(Date.new(2026, 11, 5), [ summary("ベンチプレス", [ 60, 5, 2 ], [ 62.5, 5, 1 ]), summary("懸垂", [ nil, 10, 3 ]) ])
+
+      expect(text).to eq <<~TEXT.chomp
+        11/5 の記録
+        ベンチプレス 60kg×5回×2セット / 62.5kg×5回×1セット（計3セット）
+        懸垂 自重×10回×3セット（計3セット）
+        本日合計 6セット
+      TEXT
+    end
+
+    it "記録が無ければ、まだ記録がないことと記録の書き方の案内先を返す" do
+      text = described_class.today_summary(Date.new(2026, 11, 5), [])
+
+      expect(text).to include("11/5 の記録はまだありません").and include("ヘルプ")
+    end
+  end
+
   it "welcome / welcome_back は input_guide を含む" do
     expect(described_class.welcome).to include(described_class.input_guide)
     expect(described_class.welcome_back).to include(described_class.input_guide)
