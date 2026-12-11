@@ -791,10 +791,24 @@
     - TDD: request spec +6・`workout_spec` +6・`line_messages_spec` +2・`line_command_spec` +4 → RED（15 件: `今日` が「記録として読み取れませんでした。」になる・まとめた結果が空・返信文が空・`:today` が nil）→ GREEN。実装前から成功する 3 件（セットが無ければ空配列／`ヘルプ` の一致規則 2 件）は境界の固定。REFACTOR: `format_groups` の共用のみ
     - 品質・セキュリティ: RSpec 全件 514 examples 0 failures・RuboCop 指摘なし・Brakeman 警告 0（Webhook 処理の変更のため実行）。依存の追加なし・スキーマ変更なし
     - 実物の LINE での確認は未実施（LINE API はモック）。12.1 で確かめる
-- [ ] 11.3 `履歴` コマンドの実装
+- [x] 11.3 `履歴` コマンドの実装
   - 実施内容: 直近 7 日の記録サマリとダッシュボード URL を返信する
   - テスト種別: request spec
   - 完了条件: spec が通る
+  - 実施結果（2026-12-05・ブランチ `feat/f04-history-command`）:
+    - **返信の形式（仕様書は「直近 7 日の記録サマリ＋ダッシュボード URL」とだけ定めており、実装詳細として決定）**:
+      - 記録あり: `直近 7 日の記録` / 日ごとに `12/5（土）合計 4セット` と種目の行（`今日` と同じ「重量×回数×セット数」）/ 日の間は空行 / 末尾に `グラフと詳細はこちら` と URL
+      - 記録なし: `直近 7 日の記録はありません。` ＋「ヘルプ」の案内。URL は記録が無くても付ける（それより前の記録は Web で見られる）
+      - **直近 7 日 = 当日を含む JST の 7 日間**（当日〜6 日前）。記録のある日だけを**新しい順**に並べる（Web の記録一覧と同じ向き）。セットが 1 つも無い日は載せない（`今日` の「記録なし」と同じ扱い）
+    - **ダッシュボード URL は受信した Webhook のホストから組み立てる**（`root_url`。ダッシュボードは `/`）。環境ごとの設定値を増やさず、ngrok でもそのホストの URL になる。ここに来るのは署名検証を通ったリクエストだけ。Webhook と Web を別ホストで公開する構成にした場合は設定値に切り替える必要がある
+    - `LineCommand::COMMANDS` に `履歴` → `:history` を追加。`LineWebhooksController#history_reply` が `user.workouts.where(performed_on: 範囲)` で取り（user 起点）、`LineMessages.history_summary` が文を組み立てる
+    - `LineMessages.summary_lines` を切り出し、`today_summary` と `history_summary` で種目の行を共用（`today_summary` の出力は変えていない。既存 spec で確認）
+    - クエリ数: 日ごとに `Workout#exercise_summaries`（2 クエリ）を呼ぶため最大 1 + 7×2 回。上限が 7 日で固定なので、まとめ読みへの書き換えはしていない
+    - 11.1 のレビュー指摘 (2)（`LineCommand` の置き場所）: コマンド 3 つで分岐は 1 行ずつのため、現状のまま
+    - 未対応（既知の制限）: LINE のテキストは 1 通 5000 文字まで。7 日分が超えると返信に失敗する（ログのみ）。1 日 8 種目 × 7 日で 3500 文字程度の見込みで、通常の使い方では届かないため分割・切り詰めは入れていない。`今日` も同じ
+    - TDD: request spec +6・`line_messages_spec` +2・`line_command_spec` 2 件に追記 → RED（9 件: `履歴` が「記録として読み取れませんでした。」になる・`:history` が nil・`history_summary` が未定義）→ GREEN。REFACTOR: `summary_lines` の共用のみ
+    - 品質・セキュリティ: RSpec 全件 522 examples 0 failures・RuboCop 指摘なし・Brakeman 警告 0（Webhook 処理の変更のため実行）。依存の追加なし・スキーマ変更なし
+    - 実物の LINE での確認は未実施（LINE API はモック）。12.1 で確かめる
 - [ ] 11.4 リッチメニューの作成と適用
   - 実施内容: 4 ボタン構成（記録する=フォーマット例表示 / 今日の記録 / グラフを見る=ダッシュボード URL / ヘルプ）のリッチメニューを作成する rake タスク等を実装し、チャネルに適用する
   - 完了条件: 実機の LINE でリッチメニューが表示され、各ボタンが仕様どおり動作する

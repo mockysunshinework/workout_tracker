@@ -6,6 +6,7 @@ RSpec.describe LineCommand do
     it "コマンド名と一致すれば対応するシンボルを返す" do
       expect(described_class.match("ヘルプ")).to eq :help
       expect(described_class.match("今日")).to eq :today
+      expect(described_class.match("履歴")).to eq :history
     end
 
     it "前後の空白（全角を含む）と改行は無視する" do
@@ -20,6 +21,7 @@ RSpec.describe LineCommand do
     it "コマンド名を含むだけの文・記録・空文字は nil" do
       expect(described_class.match("ヘルプお願いします")).to be_nil
       expect(described_class.match("今日の記録")).to be_nil
+      expect(described_class.match("履歴を見せて")).to be_nil
       expect(described_class.match("ベンチプレス60/5/3")).to be_nil
       expect(described_class.match("")).to be_nil
     end

@@ -29,12 +29,34 @@ module LineMessages
     label = date.strftime("%-m/%-d")
     return "#{label} の記録はまだありません。\n「ヘルプ」で記録の書き方を表示します。" if summaries.empty?
 
-    lines = summaries.map { |s| "#{s.exercise_name} #{format_groups(s.groups)}（計#{s.set_count}セット）" }
     <<~TEXT.chomp
       #{label} の記録
-      #{lines.join("\n")}
+      #{summary_lines(summaries).join("\n")}
       本日合計 #{summaries.sum(&:set_count)}セット
     TEXT
+  end
+
+  WEEKDAYS = %w[日 月 火 水 木 金 土].freeze
+
+  # 「履歴」コマンドの応答（SPEC 4.2.1・11.3）。summaries_by_date は { 日付 => Workout#exercise_summaries } で、
+  # 記録のある日だけを表示したい順に持つ。種目の行は today_summary と同じ形。
+  # ダッシュボードの URL は記録が無くても付ける（過去の記録やグラフはそこで見られる）
+  def history_summary(summaries_by_date, dashboard_url:)
+    dashboard_link = "グラフと詳細はこちら\n#{dashboard_url}"
+    if summaries_by_date.empty?
+      return "直近 7 日の記録はありません。\n「ヘルプ」で記録の書き方を表示します。\n\n#{dashboard_link}"
+    end
+
+    days = summaries_by_date.map do |date, summaries|
+      header = "#{date.strftime('%-m/%-d')}（#{WEEKDAYS[date.wday]}）合計 #{summaries.sum(&:set_count)}セット"
+      [ header, *summary_lines(summaries) ].join("\n")
+    end
+    [ "直近 7 日の記録", days.join("\n\n") ].join("\n") + "\n\n#{dashboard_link}"
+  end
+
+  # 種目ごとの 1 行「ベンチプレス 60kg×5回×2セット / 65kg×3回×1セット（計3セット）」
+  def summary_lines(summaries)
+    summaries.map { |s| "#{s.exercise_name} #{format_groups(s.groups)}（計#{s.set_count}セット）" }
   end
 
   # 保存内容のエコーバック（SPEC 4.2.3）。グループごとに「重量×回数×セット数」を個別に列挙し、
