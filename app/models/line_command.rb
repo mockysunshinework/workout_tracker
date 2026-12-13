@@ -1,7 +1,7 @@
 # LINE のテキストがコマンド（SPEC 4.2.1）かどうかを判定する。コマンドは記録より先に判定し、
 # 一致したテキストは記録として扱わない。LINE SDK の型は受け取らない（SPEC 2.3 の境界）
 module LineCommand
-  COMMANDS = { "ヘルプ" => :help, "今日" => :today }.freeze
+  COMMANDS = { "ヘルプ" => :help, "今日" => :today, "履歴" => :history }.freeze
 
   module_function
 

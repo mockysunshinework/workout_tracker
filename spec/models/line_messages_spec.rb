@@ -202,6 +202,43 @@ RSpec.describe LineMessages do
     end
   end
 
+  # 11.3 「履歴」コマンドの応答（SPEC 4.2.1）。種目の行は .today_summary と同じ形
+  describe ".history_summary" do
+    def summary(name, *groups)
+      groups = groups.map { |weight_kg, reps, sets| Workout::SetGroup.new(weight_kg: weight_kg && BigDecimal(weight_kg.to_s), reps: reps, sets: sets) }
+      Workout::ExerciseSummary.new(exercise_name: name, groups: groups)
+    end
+
+    let(:url) { "https://app.example.jp/" }
+
+    it "渡された順に、日付（曜日）と日ごとの合計・種目の行を並べ、末尾に URL を付ける" do
+      text = described_class.history_summary(
+        { Date.new(2026, 12, 5) => [ summary("ベンチプレス", [ 60, 5, 2 ]), summary("懸垂", [ nil, 10, 3 ]) ],
+          Date.new(2026, 11, 30) => [ summary("スクワット", [ 80, 5, 1 ]) ] },
+        dashboard_url: url
+      )
+
+      expect(text).to eq <<~TEXT.chomp
+        直近 7 日の記録
+        12/5（土）合計 5セット
+        ベンチプレス 60kg×5回×2セット（計2セット）
+        懸垂 自重×10回×3セット（計3セット）
+
+        11/30（月）合計 1セット
+        スクワット 80kg×5回×1セット（計1セット）
+
+        グラフと詳細はこちら
+        https://app.example.jp/
+      TEXT
+    end
+
+    it "記録が無ければ、記録がないことと記録の書き方の案内先を返し、URL は付ける" do
+      text = described_class.history_summary({}, dashboard_url: url)
+
+      expect(text).to include("直近 7 日の記録はありません").and include("ヘルプ").and end_with("グラフと詳細はこちら\n#{url}")
+    end
+  end
+
   it "welcome / welcome_back は input_guide を含む" do
     expect(described_class.welcome).to include(described_class.input_guide)
     expect(described_class.welcome_back).to include(described_class.input_guide)

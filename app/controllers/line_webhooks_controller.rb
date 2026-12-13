@@ -77,6 +77,7 @@ class LineWebhooksController < ApplicationController
     case LineCommand.match(text)
     when :help then [ LineMessages.help, [] ]
     when :today then [ today_reply(user), [] ]
+    when :history then [ history_reply(user), [] ]
     else reply_for(RecordMessageHandler.call(user: user, text: text, performed_on: Date.current))
     end
   end
@@ -88,6 +89,20 @@ class LineWebhooksController < ApplicationController
     summaries = workout ? workout.exercise_summaries : []
 
     LineMessages.today_summary(today, summaries)
+  end
+
+  HISTORY_DAYS = 7
+
+  # 「履歴」コマンド（11.3）。直近 7 日は当日を含む JST の 7 日間。user 起点で取得し、新しい日から並べる。
+  # セットが 1 つも無い日（Web で全セットを削除した日）は載せない。
+  # ダッシュボードの URL は受信した Webhook のホストから組み立てる（署名検証を通ったリクエストだけがここに来る）
+  def history_reply(user)
+    today = Date.current
+    workouts = user.workouts.where(performed_on: (today - (HISTORY_DAYS - 1))..today).order(performed_on: :desc)
+    summaries_by_date = workouts.to_h { |workout| [ workout.performed_on, workout.exercise_summaries ] }
+                                .reject { |_date, summaries| summaries.empty? }
+
+    LineMessages.history_summary(summaries_by_date, dashboard_url: root_url)
   end
 
   # SPEC 4.2.1 postback（Quick Reply のボタン選択）: 保留中の入力の確定・新規登録・キャンセルと、

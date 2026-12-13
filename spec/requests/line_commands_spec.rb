@@ -148,4 +148,95 @@ RSpec.describe "LINE Webhook: コマンド", type: :request do
       expect(replied_text).to include("の記録はまだありません")
     end
   end
+
+  # 11.3
+  describe "履歴" do
+    let(:bench) { create(:exercise, :preset, name: "ベンチプレス") }
+    let(:pull_up) { create(:exercise, :preset, name: "懸垂", bodyweight: true) }
+    let(:today) { Date.new(2026, 12, 5) }
+
+    def add_sets(workout, exercise, *sets)
+      workout.append_sets!(exercise: exercise, sets: sets.map { |weight_kg, reps| { weight_kg: weight_kg, reps: reps } })
+    end
+
+    def workout_on(date, owner: user)
+      create(:workout, user: owner, performed_on: date)
+    end
+
+    def post_history
+      travel_to(today.in_time_zone.change(hour: 12)) { post_event(text_event("履歴")) }
+    end
+
+    it "記録あり: 記録のある日を新しい順に並べ、末尾にダッシュボードの URL を付けて返信する" do
+      add_sets(workout_on(Date.new(2026, 12, 3)), bench, [ 62.5, 5 ])
+      todays_workout = workout_on(today)
+      add_sets(todays_workout, bench, [ 60, 5 ], [ 60, 5 ], [ 65, 3 ])
+      add_sets(todays_workout, pull_up, [ nil, 10 ])
+
+      post_history
+
+      expect(response).to have_http_status(:ok)
+      expect(replied_text).to eq <<~TEXT.chomp
+        直近 7 日の記録
+        12/5（土）合計 4セット
+        ベンチプレス 60kg×5回×2セット / 65kg×3回×1セット（計3セット）
+        懸垂 自重×10回×1セット（計1セット）
+
+        12/3（木）合計 1セット
+        ベンチプレス 62.5kg×5回×1セット（計1セット）
+
+        グラフと詳細はこちら
+        #{root_url}
+      TEXT
+    end
+
+    it "記録なし: 記録がないこととダッシュボードの URL を返信し、workout を作らない" do
+      post_history
+
+      expect(response).to have_http_status(:ok)
+      expect(replied_text).to include("直近 7 日の記録はありません").and end_with("グラフと詳細はこちら\n#{root_url}")
+      expect(Workout.count).to eq 0
+    end
+
+    it "範囲は当日を含む 7 日間: 6 日前は含め、7 日前は含めない" do
+      add_sets(workout_on(today - 6), bench, [ 70, 1 ])
+      add_sets(workout_on(today - 7), bench, [ 80, 1 ])
+
+      post_history
+
+      expect(replied_text).to include("11/29（日）").and include("70kg")
+      expect(replied_text).not_to include("11/28")
+      expect(replied_text).not_to include("80kg")
+    end
+
+    it "他のユーザーの記録は含めず、セットが 1 つも無い日は載せない" do
+      add_sets(workout_on(today, owner: create(:user)), bench, [ 100, 1 ])
+      workout_on(today - 1)
+      add_sets(workout_on(today - 2), bench, [ 60, 5 ])
+
+      post_history
+
+      expect(replied_text).to include("12/3（木）").and include("60kg×5回×1セット")
+      expect(replied_text).not_to include("100kg")
+      expect(replied_text).not_to include("12/4")
+      expect(replied_text).not_to include("12/5")
+    end
+
+    # 「直近 7 日」は JST の日付で数える（SPEC 4.2.2 の記録日と同じ基準）。UTC ではまだ前日の時刻で確かめる
+    it "日付の境界: JST 0 時過ぎは新しい日を起点にする" do
+      add_sets(workout_on(today - 7), bench, [ 80, 1 ])
+      add_sets(workout_on(today - 6), bench, [ 70, 1 ])
+
+      travel_to(Time.zone.local(2026, 12, 6, 0, 5)) { post_event(text_event("履歴")) }
+
+      expect(replied_text).to include("直近 7 日の記録はありません")
+    end
+
+    it "前後の空白は無視して一致させ、何も保存しない" do
+      post_event(text_event("　履歴 "))
+
+      expect(replied_text).to include("直近 7 日の記録はありません")
+      expect(Workout.count).to eq 0
+    end
+  end
 end
