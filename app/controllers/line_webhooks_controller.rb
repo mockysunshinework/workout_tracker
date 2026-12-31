@@ -78,6 +78,7 @@ class LineWebhooksController < ApplicationController
     when :help then [ LineMessages.help, [] ]
     when :today then [ today_reply(user), [] ]
     when :history then [ history_reply(user), [] ]
+    when :record_guide then [ LineMessages.record_guide, [] ]
     else reply_for(RecordMessageHandler.call(user: user, text: text, performed_on: Date.current))
     end
   end
