@@ -13,6 +13,11 @@ module LineBot
     Line::Bot::V2::MessagingApi::ApiClient.new(channel_access_token: channel_access_token, http_options: HTTP_OPTIONS)
   end
 
+  # 画像などバイナリの送受信用（api-data.line.me）。リッチメニューの画像アップロードで使う（11.4）
+  def blob_client
+    Line::Bot::V2::MessagingApi::ApiBlobClient.new(channel_access_token: channel_access_token, http_options: HTTP_OPTIONS)
+  end
+
   def webhook_parser
     Line::Bot::V2::WebhookParser.new(channel_secret: channel_secret)
   end

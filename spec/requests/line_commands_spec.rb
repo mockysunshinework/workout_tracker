@@ -239,4 +239,26 @@ RSpec.describe "LINE Webhook: コマンド", type: :request do
       expect(Workout.count).to eq 0
     end
   end
+
+  # 11.4 リッチメニューの「記録の書き方」ボタンが送るテキスト（SPEC 4.2.1 / 4.2.5）
+  describe "記録の書き方" do
+    it "記録の書き方だけを返信する（読み取り失敗の前置きもコマンドの案内も付けない）" do
+      post_event(text_event("記録の書き方"))
+
+      expect(response).to have_http_status(:ok)
+      expect(replied_text).to eq LineMessages.record_guide
+      expect(replied_text).to include("ベンチプレス60/5/3").and include("懸垂/10/3")
+      expect(replied_text).not_to include("記録として読み取れませんでした。")
+      expect(replied_text).not_to include("「ヘルプ」")
+    end
+
+    it "何も保存せず、保留中の入力も消さない" do
+      pending_entry = create(:pending_workout_entry, user: user)
+
+      post_event(text_event("記録の書き方"))
+
+      expect(Workout.count).to eq 0
+      expect(PendingWorkoutEntry.exists?(pending_entry.id)).to be true
+    end
+  end
 end
