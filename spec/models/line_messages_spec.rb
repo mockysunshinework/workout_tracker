@@ -239,6 +239,21 @@ RSpec.describe LineMessages do
     end
   end
 
+  # 11.4 「記録の書き方」コマンドの応答（SPEC 4.2.1）。input_guide のうち記録の書き方の部分
+  describe ".record_guide" do
+    it "記録の書き方と 4 つの例を含み、コマンドの案内は含まない" do
+      text = described_class.record_guide
+
+      expect(text).to include("【記録の書き方】").and include("ベンチプレス60/5/3").and include("ベンチプレス60/5 →")
+        .and include("ベンチプレス60/5 65/5 70/3").and include("懸垂/10/3")
+      expect(text).not_to include("「ヘルプ」")
+    end
+
+    it "input_guide は同じ書き方の説明で始まる（例を二重に持たない）" do
+      expect(described_class.input_guide).to start_with(described_class.record_guide)
+    end
+  end
+
   it "welcome / welcome_back は input_guide を含む" do
     expect(described_class.welcome).to include(described_class.input_guide)
     expect(described_class.welcome_back).to include(described_class.input_guide)
